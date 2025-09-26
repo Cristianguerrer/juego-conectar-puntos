@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Conecta por colores — Niveles</title>
+<style>
+  :root{
+    --bg0:#0a0f1f; --bg1:#0f1430; --grid:#2b356a; --ink:#e8ebff; --muted:#93a0d8;
+    --accent:#2e73ff; --cellFill:#273066; --board:#0b0f24;
+  }
+  .theme-pastel{
+    --bg0:#0f1222; --bg1:#141935; --grid:#33407a; --ink:#f6f7ff; --muted:#aeb6e6;
+    --accent:#ff7ab5; --cellFill:#3d4aa0; --board:#0f1430;
+  }
+  .theme-contrast{
+    --bg0:#000; --bg1:#0a0a0a; --grid:#3c3c3c; --ink:#ffffff; --muted:#c7c7c7;
+    --accent:#00d3a7; --cellFill:#545454; --board:#0b0b0b;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100dvh; display:grid; place-items:center;
+    background:radial-gradient(1200px 900px at 80% -10%, #1c2554 0, var(--bg0) 55%, #050712 100%);
+    color:var(--ink); font-family:Inter,system-ui,Segoe UI,Roboto,Ubuntu,Arial,sans-serif;
+  }
+  .wrap{width:min(95vw,1100px); padding:18px}
+  .hud{
+    display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    background:linear-gradient(180deg,#161b3e,#121739); border:1px solid #2a3164; border-radius:16px; padding:12px 16px;
+    box-shadow:0 10px 30px #0006, inset 0 0 0 1px #0008;
+  }
+  .group{display:flex; gap:12px; flex-wrap:wrap; align-items:center}
+  .chip{
+    background:#0f1432; border:1px solid #2a2f66; padding:8px 10px; border-radius:10px; min-width:120px; text-align:center
+  }
+  .btn{
+    appearance:none; border:none; border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:700;
+    background:var(--accent); color:white; box-shadow:0 6px 16px color-mix(in oklab, var(--accent) 60%, transparent), inset 0 -2px 0 #214fb8;
+  }
+  .btn:active{transform:translateY(1px)}
+  .note{color:var(--muted); font-size:14px}
+  canvas{display:block; margin:16px auto 6px; background:var(--board); border-radius:18px; box-shadow:0 16px 60px #0007, inset 0 0 0 1px var(--grid)}
+  .footer{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  .dot{width:14px; height:14px; border-radius:50%}
+  .toast{
+    position:fixed; inset:auto 0 20px 0; margin:auto; width:fit-content; max-width:92vw; z-index:20;
+    background:#12183a; border:1px solid #2a2f66; padding:10px 14px; border-radius:12px; box-shadow:0 12px 40px #0008;
+  }
+
+  /* Overlays */
+  .overlay{
+    position:fixed; inset:0; background:rgba(6,8,21,.86);
+    display:flex; align-items:center; justify-content:center; z-index:50;
+  }
+  .card{
+    background:linear-gradient(180deg,#161b3e,#121739, #0d1331);
+    border:1px solid #2a3164; border-radius:28px; padding:24px; width:min(94vw,680px);
+    box-shadow:0 18px 80px #000b, inset 0 0 0 1px #0007; text-align:center;
+  }
+  .art{
+    width:100%; border-radius:20px; display:block; margin-bottom:12px;
+    box-shadow:0 8px 40px rgba(0,0,0,.45); cursor:pointer;
+  }
+  .row{display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:10px 0 14px}
+  .select, .input{
+    background:#0f1432; color:var(--ink); border:1px solid #2a2f66; border-radius:10px; padding:10px 12px; min-width:160px;
+  }
+  .leader{
+    background:#0f1432; border:1px solid #2a2f66; border-radius:12px; padding:10px 12px; min-width:260px;
+    max-height:220px; overflow:auto;
+  }
+  .leader h4{margin:0 0 8px}
+  .leader ol{margin:0; padding-left:18px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hud">
+      <div class="group">
+        <div class="chip"><b>Nivel</b> <span id="level">1</span></div>
+        <div class="chip"><b>Pares</b> <span id="pairs">1</span></div>
+        <div class="chip"><b>Grid</b> <span id="grid">—</span></div>
+        <div class="chip"><b>Tiempo</b> <span id="time">03:00</span></div>
+        <div class="chip"><b>Movs</b> <span id="moves">0</span></div>
+        <div class="chip"><b>Clics</b> <span id="clicks">0</span></div>
+        <div class="chip"><b>Puntaje</b> <span id="score">0</span></div>
+      </div>
+      <div class="group">
+        <button class="btn" id="share">Compartir reto</button>
+        <button class="btn" id="restart">Nueva partida</button>
+        <span class="note">Une cada par del mismo color sin cruzar líneas. (Arrastra)</span>
+      </div>
+    </div>
+
+    <canvas id="board" width="640" height="640"></canvas>
+
+    <div class="footer">
+      <div class="legend" id="legend"></div>
+      <div class="note">Progreso por niveles con pausa entre niveles.</div>
+      <div class="leader" id="leader">
+        <h4>🏆 Top 10 (hoy)</h4>
+        <ol id="leaderList"></ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay INICIO -->
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <img class="art" id="startArt" src="./assets/start.png" alt="Conecta por colores — Tap para iniciar">
+      <div class="row">
+        <select id="difficulty" class="select" title="Dificultad">
+          <option value="easy">Fácil (1 par, +20s)</option>
+          <option value="normal" selected>Normal (1 par, 3:00)</option>
+          <option value="hard">Difícil (2 pares, -30s)</option>
+        </select>
+        <select id="theme" class="select" title="Tema">
+          <option value="default" selected>Neón</option>
+          <option value="pastel">Pastel</option>
+          <option value="contrast">Alto contraste</option>
+        </select>
+        <input id="seedInput" class="input" placeholder="Seed (opcional)" />
+        <input id="nameInput" class="input" placeholder="Tu nombre (ranking)" />
+      </div>
+      <div class="row">
+        <button class="btn" id="startBtn">Iniciar</button>
+      </div>
+      <p class="note">Tip: también puedes hacer clic en la imagen para iniciar.</p>
+    </div>
+  </div>
+
+  <!-- Overlay NIVEL SUPERADO (pausa) -->
+  <div class="overlay" id="levelOverlay" style="display:none">
+    <div class="card">
+      <h2 id="levelMsg">¡Nivel superado!</h2>
+      <p class="note" id="levelInfo">Puntaje ganado: 0 — Nivel siguiente: 2</p>
+      <div class="row">
+        <button class="btn" id="continueBtn">Continuar</button>
+      </div>
+      <p class="note">Pausa entre niveles. Respira, toma agua 😄</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" style="display:none"></div>
+
+<script>
+(() => {
+  const API_BASE = ""; // mismo host detrás de Nginx
+
+  const COLORS = [
+    { name:"rojo",    hex:"#ff4d57" },
+    { name:"verde",   hex:"#47e08a" },
+    { name:"azul",    hex:"#4da3ff" },
+    { name:"amarillo",hex:"#ffd84d" },
+    { name:"morado",  hex:"#b17cff" },
+    { name:"naranja", hex:"#ff934d" },
+    { name:"cian",    hex:"#22e3e3" },
+    { name:"rosa",    hex:"#ff6bb1" },
+  ];
+  const DIFF = {
+    easy:   { pairsStart: 1, timeAdjust: +20 },
+    normal: { pairsStart: 1, timeAdjust: 0   },
+    hard:   { pairsStart: 2, timeAdjust: -30 },
+  };
+  function applyTheme(name){
+    document.body.classList.remove('theme-pastel','theme-contrast');
+    if(name==='pastel') document.body.classList.add('theme-pastel');
+    if(name==='contrast') document.body.classList.add('theme-contrast');
+  }
+  const gridForPairs = pairs => Math.min(16, Math.max(4, 4 + pairs * 2));
+
+  const urlParams = new URLSearchParams(location.search);
+  let URL_SEED = urlParams.get('seed') || '';
+  let URL_PAIRS = urlParams.get('pairs') ? Number(urlParams.get('pairs')) : null;
+
+  function mulberry32(a){ return function(){ let t=a+=0x6D2B79F5; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; } }
+  function strToSeed(str){ let h=1779033703^str.length; for(let i=0;i<str.length;i++){ h=Math.imul(h^str.charCodeAt(i),3432918353); h=h<<13|h>>>19; } return (h>>>0); }
+  let RNG = Math.random;
+  function reseed(seedStr){ if(!seedStr){ RNG=Math.random; return; } RNG = mulberry32(strToSeed(seedStr)); }
+  function randIntSeeded(a,b){ return Math.floor(RNG()*(b-a+1))+a; }
+  function shuffleSeeded(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(RNG()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+  let level=1, pairs=1, GRID=gridForPairs(pairs), CELL=640/GRID;
+  let BASE_TIME = 180;
+  let secsLeft=BASE_TIME, timerId=null, running=false, started=false, paused=false;
+
+  let moves=0, clicks=0, totalScore=0;
+  let points=[], completed=new Set();
+  let dragging=null;
+  let solution={}, paths={};
+
+  const AC = typeof AudioContext!=='undefined' ? new AudioContext() :
+             (typeof webkitAudioContext!=='undefined' ? new webkitAudioContext() : null);
+  function tone(freq=440, dur=0.08, type='sine', vol=0.03){
+    if(!AC) return; const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.value=freq; g.gain.value=vol; o.connect(g).connect(AC.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime+dur); o.stop(AC.currentTime+dur);
+  }
+  const sfx = {
+    click: ()=>tone(520,0.06,'square',0.04),
+    step:  ()=>tone(320,0.03,'triangle',0.02),
+    error: ()=>tone(140,0.12,'sawtooth',0.06),
+    link:  ()=>{ tone(660,0.07,'sine',0.05); setTimeout(()=>tone(880,0.12,'sine',0.05),60); },
+    win:   ()=>{ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,0.13,'triangle',0.06), i*120)); },
+    lose:  ()=>{ [392,261].forEach((f,i)=>setTimeout(()=>tone(f,0.2,'sawtooth',0.06), i*160)); },
+  };
+
+  let canvas, ctx;
+  const idCell=(x,y)=>`${x},${y}`;
+  const inBounds=(x,y)=>x>=0 && x<GRID && y>=0 && y<GRID;
+  const hexA=(hex,a)=>{ const m=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex); if(!m) return hex; const r=parseInt(m[1],16),g=parseInt(m[2],16),b=parseInt(m[3],16); return `rgba(${r},${g},${b},${a})`; };
+
+  function drawPoint(x,y,color,r){
+    const cx=x*CELL+CELL/2, cy=y*CELL+CELL/2;
+    ctx.beginPath(); ctx.arc(cx,cy,r+6,0,Math.PI*2); ctx.fillStyle=hexA(color,.22); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle="#081022"; ctx.stroke();
+  }
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.lineWidth=1; ctx.strokeStyle="#273066";
+    for(let i=0;i<=GRID;i++){
+      const p=Math.round(i*CELL)+0.5;
+      ctx.beginPath(); ctx.moveTo(0,p); ctx.lineTo(canvas.width,p); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p,0); ctx.lineTo(p,canvas.height); ctx.stroke();
+    }
+    for(const [cid,set] of Object.entries(paths)){
+      const color = COLORS[cid].hex;
+      ctx.fillStyle = hexA(color, 0.28);
+      for(const s of set){ const [x,y]=s.split(',').map(Number); ctx.fillRect(x*CELL+3,y*CELL+3,CELL-6,CELL-6); }
+    }
+    if(dragging && dragging.path.length){
+      const color = COLORS[dragging.colorId].hex;
+      ctx.fillStyle = hexA(color, 0.45);
+      for(const c of dragging.path){ ctx.fillRect(c.x*CELL+2, c.y*CELL+2, CELL-4, CELL-4); }
+    }
+    const wob = 1.6 + 1.2*Math.sin(performance.now()/500);
+    for(const p of points){ const r = completed.has(p.colorId) ? 11+wob*0.4 : 9+wob*0.2; drawPoint(p.x,p.y,p.color.hex,r); }
+    requestAnimationFrame(draw);
+  }
+
+  function randInt(a,b){ return Math.floor(RNG()*(b-a+1))+a; }
+  function bfsPath(start,goal,blocked){
+    const key=idCell, Q=[start], seen=new Set([key(start.x,start.y)]), parent=new Map();
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    while(Q.length){
+      const u=Q.shift(); if(u.x===goal.x && u.y===goal.y) break;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]].sort(()=>RNG()-.5)){
+        const v={x:u.x+dx,y:u.y+dy}, k=key(v.x,v.y);
+        if(!inBounds(v.x,v.y)) continue;
+        if(k!==key(goal.x,goal.y) && blocked.has(k)) continue;
+        if(seen.has(k)) continue;
+        seen.add(k); parent.set(k,key(u.x,u.y)); Q.push(v);
+      }
+    }
+    const endK=key(goal.x,goal.y);
+    if(!parent.has(endK)) return null;
+    const path=[]; let cur=endK;
+    while(cur!==key(start.x,start.y)){
+      const [cx,cy]=cur.split(',').map(Number);
+      path.push({x:cx,y:cy}); cur=parent.get(cur); if(cur==null) break;
+    }
+    return path.reverse();
+  }
+
+  function generateLevel(){
+    GRID = gridForPairs(pairs); CELL = 640/GRID;
+    const chosen = [...COLORS].sort(()=>RNG()-.5).slice(0,pairs);
+    points=[]; solution={}; paths={}; completed.clear();
+
+    const used = new Set();
+    for(let colorId=0;colorId<pairs;colorId++){
+      const color=chosen[colorId];
+      let a,b,ok=false, guard=0;
+      while(!ok && guard++<600){
+        a={x:randInt(0,GRID-1),y:randInt(0,GRID-1)};
+        b={x:randInt(0,GRID-1),y:randInt(0,GRID-1)};
+        const d=Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+        ok=(idCell(a.x,a.y)!==idCell(b.x,b.y)) && d>=Math.max(3,Math.floor(GRID*0.6))
+           && !used.has(idCell(a.x,a.y)) && !used.has(idCell(b.x,b.y));
+      }
+      if(!ok) return generateLevel();
+      used.add(idCell(a.x,a.y)); used.add(idCell(b.x,b.y));
+      const route=bfsPath(a,b,used);
+      if(!route) return generateLevel();
+      solution[colorId]=new Set();
+      for(const c of route){ used.add(idCell(c.x,c.y)); solution[colorId].add(idCell(c.x,c.y)); }
+      points.push({x:a.x,y:a.y,colorId,color});
+      points.push({x:b.x,y:b.y,colorId,color});
+    }
+    for(const p of points){
+      if(!paths[p.colorId]) paths[p.colorId]=new Set();
+      paths[p.colorId].add(idCell(p.x,p.y));
+    }
+    updateHUD(); paintLegend();
+  }
+
+  function cellFromEvent(ev){
+    const rect=canvas.getBoundingClientRect();
+    return { x:Math.floor((ev.clientX-rect.left)/CELL), y:Math.floor((ev.clientY-rect.top)/CELL) };
+  }
+  function isPoint(colorId,x,y){ return points.some(p=>p.colorId===colorId && p.x===x && p.y===y); }
+  function mateOf(colorId,from){ const arr=points.filter(p=>p.colorId===colorId); return (arr[0].x===from.x&&arr[0].y===from.y)?arr[1]:arr[0]; }
+
+  function allowedFor(colorId,x,y,last){
+    if(!inBounds(x,y)) return false;
+    const k=idCell(x,y);
+    for(const [cid,set] of Object.entries(paths)){ if(Number(cid)!==colorId && set.has(k)) return false; }
+    const mySet=paths[colorId]||new Set(), steppingOwn=mySet.has(k);
+    const backtrack=(last && dragging && dragging.path.length>=2 &&
+      x===dragging.path[dragging.path.length-2].x && y===dragging.path[dragging.path.length-2].y);
+    const isMyEndpoint=isPoint(colorId,x,y);
+    if(steppingOwn && !backtrack && !isMyEndpoint) return false;
+    return true;
+  }
+
+  function onDown(e){
+    if(!running || paused) return;
+    const {x,y}=cellFromEvent(e); clicks++; sfx.click();
+    const p=points.find(pt=>pt.x===x&&pt.y===y); if(!p) return;
+    if(completed.has(p.colorId)){
+      const keep=new Set(points.filter(q=>q.colorId===p.colorId).map(q=>idCell(q.x,q.y)));
+      paths[p.colorId]=keep; completed.delete(p.colorId);
+    }
+    dragging={colorId:p.colorId, path:[{x,y}]}; updateHUD();
+  }
+  function onMove(e){
+    if(!running || !dragging || paused) return;
+    const {x,y}=cellFromEvent(e);
+    const path=dragging.path, last=path[path.length-1];
+    if(x===last.x && y===last.y) return;
+    if(Math.abs(x-last.x)+Math.abs(y-last.y)!==1) return;
+    if(!allowedFor(dragging.colorId,x,y,last)){ sfx.error(); return; }
+    if(path.length>=2 && x===path[path.length-2].x && y===path[path.length-2].y){
+      const removed=path.pop(), k=idCell(removed.x,removed.y);
+      if(!isPoint(dragging.colorId,removed.x,removed.y)) paths[dragging.colorId].delete(k);
+      return;
+    }
+    path.push({x,y}); (paths[dragging.colorId]||=new Set()).add(idCell(x,y));
+    moves++; sfx.step();
+    const mate = mateOf(dragging.colorId, path[0]);
+    if(x===mate.x && y===mate.y){
+      completed.add(dragging.colorId); dragging=null; sfx.link();
+      if(completed.size===pairs) winLevel();
+      updateHUD();
+    }
+  }
+  function onUp(){
+    if(!running || !dragging || paused) return;
+    const cid=dragging.colorId;
+    for(let i=1;i<dragging.path.length;i++){
+      const c=dragging.path[i], k=idCell(c.x,c.y);
+      if(!isPoint(cid,c.x,c.y)) paths[cid].delete(k);
+    }
+    dragging=null; updateHUD();
+  }
+
+  function startTimer(){ stopTimer(); secsLeft=BASE_TIME; timerId=setInterval(()=>{ if(!paused){ secsLeft--; if(secsLeft<=0){ secsLeft=0; running=false; stopTimer(); sfx.lose(); toast("⏰ ¡Tiempo agotado!"); } updateHUD(); } },1000); }
+  function stopTimer(){ if(timerId){ clearInterval(timerId); timerId=null; } }
+  function computeScore(){ const speed=Math.floor(secsLeft*10); const efficiency=Math.max(0,200-moves); return speed+efficiency; }
+
+  async function winLevel(){
+    paused = true; running=false; stopTimer(); sfx.win();
+    const sc=computeScore(); totalScore+=sc;
+    await submitScorePartial(sc, level, pairs);
+    // Mostrar overlay de pausa
+    document.getElementById('levelMsg').textContent = `¡Nivel ${level} superado!`;
+    document.getElementById('levelInfo').textContent = `Puntaje ganado: ${sc} — Siguiente nivel: ${level+1}`;
+    document.getElementById('levelOverlay').style.display='flex';
+  }
+
+  function continueNextLevel(){
+    document.getElementById('levelOverlay').style.display='none';
+    level++; pairs++;
+    paused=false; running=true; moves=0; clicks=0;
+    // avanzar seed determinísticamente
+    const seedField = (URL_SEED || document.getElementById('seedInput').value || '');
+    if(seedField) reseed(seedField + '-L' + level);
+    generateLevel(); startTimer(); updateHUD();
+  }
+
+  function resetGame(next=false){
+    paused=false; running=true; moves=0; clicks=0;
+    if(!next){
+      const diff = document.getElementById('difficulty').value;
+      applyTheme(document.getElementById('theme').value);
+      const d = DIFF[diff]||DIFF.normal;
+      level=1; pairs=URL_PAIRS || d.pairsStart; totalScore=0;
+      BASE_TIME = 180 + d.timeAdjust;
+      const seedField = (URL_SEED || document.getElementById('seedInput').value || '').trim();
+      if(seedField) reseed(seedField); else reseed('');
+      let rawName = document.getElementById('nameInput').value.trim();
+      const safe = sanitizeName(rawName);
+      if(!safe){ toast('Elige un nombre válido (3–24, sin palabras ofensivas).'); } else { localStorage.setItem('cp_name', safe); document.getElementById('nameInput').value = safe; }
+    }
+    generateLevel(); startTimer(); updateHUD();
+  }
+
+  function updateHUD(){
+    ge('level').textContent=level; ge('pairs').textContent=pairs;
+    ge('grid').textContent=`${GRID}×${GRID}`;
+    ge('time').textContent=String(Math.floor(secsLeft/60)).padStart(2,'0')+':'+String(secsLeft%60).padStart(2,'0');
+    ge('moves').textContent=moves; ge('clicks').textContent=clicks; ge('score').textContent=totalScore;
+    paintLegend();
+  }
+  function paintLegend(){
+    const cont=ge('legend'); cont.innerHTML='';
+    const used=new Set(points.map(p=>p.colorId));
+    [...used].sort((a,b)=>a-b).forEach(cid=>{
+      const el=document.createElement('div'); el.style.display='flex'; el.style.alignItems='center'; el.style.gap='8px';
+      el.innerHTML=`<span class="dot" style="background:${COLORS[cid].hex}"></span><span>${COLORS[cid].name}${completed.has(Number(cid))?' ✓':''}</span>`;
+      cont.appendChild(el);
+    });
+  }
+  function toast(msg){ const t=ge('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._id); t._id=setTimeout(()=>t.style.display='none',2600); }
+  const ge=id=>document.getElementById(id);
+
+  async function fetchLeaderboard(){
+    try{
+      const r=await fetch(`${API_BASE}/api/leaderboard?limit=10`,{cache:"no-store"});
+      const data=await r.json();
+      const list=ge('leaderList'); list.innerHTML='';
+      data.rows.forEach((row)=>{
+        const li=document.createElement('li');
+        li.textContent=`${row.name} — ${row.score} pts (nv ${row.max_level})`;
+        list.appendChild(li);
+      });
+    }catch(e){}
+  }
+  async function submitScorePartial(score, lvl, prs){
+    try{
+      await fetch(`${API_BASE}/api/score`,{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ name: sanitizeName(localStorage.getItem('cp_name')||'') || 'Anónimo', score, level:lvl, pairs:prs, seed: URL_SEED || ge('seedInput').value || '' })
+      });
+      fetchLeaderboard();
+    }catch(e){}
+  }
+
+  function shareChallenge(){
+    const seed = (ge('seedInput').value || URL_SEED || (Date.now().toString(36))).trim();
+    if(!seed) return;
+    const u=new URL(location.href);
+    u.searchParams.set('seed', seed);
+    u.searchParams.set('pairs', pairs);
+    navigator.clipboard.writeText(u.toString()).then(()=>toast('🔗 Reto copiado al portapapeles'));
+  }
+
+  function init(){
+    canvas=ge('board'); ctx=canvas.getContext('2d');
+    canvas.addEventListener('mousedown',onDown); canvas.addEventListener('mousemove',onMove); window.addEventListener('mouseup',onUp);
+    canvas.addEventListener('touchstart',e=>{e.preventDefault(); onDown(e.touches[0]);},{passive:false});
+    canvas.addEventListener('touchmove', e=>{e.preventDefault(); onMove(e.touches[0]);},{passive:false});
+    window.addEventListener('touchend',e=>{e.preventDefault(); onUp();},{passive:false});
+
+    ge('restart').addEventListener('click',()=>{ if(!started) return; URL_SEED=''; URL_PAIRS=null; resetGame(false); });
+    ge('startBtn').addEventListener('click', startFromOverlay);
+    ge('startArt').addEventListener('click', startFromOverlay);
+    ge('share').addEventListener('click', shareChallenge);
+    ge('continueBtn').addEventListener('click', continueNextLevel);
+
+    if(URL_SEED){ ge('seedInput').value=URL_SEED; }
+    if(URL_PAIRS){ ge('difficulty').value='normal'; }
+
+    applyTheme('default'); draw(); fetchLeaderboard();
+    ge('nameInput').value = localStorage.getItem('cp_name') || '';
+  }
+  async function startFromOverlay(){
+    document.getElementById('startOverlay').style.display='none';
+    if(AC && AC.state==='suspended'){ try{ await AC.resume(); }catch{} }
+    started=true; resetGame(false);
+  }
+
+  window.addEventListener('load', init);
+})();
+</script>
+</body>
+</html>
